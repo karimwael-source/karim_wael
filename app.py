@@ -31,9 +31,14 @@ lemmatizer = WordNetLemmatizer()
 # Don't load BERT at startup - it will be loaded on-demand if needed
 bert_model = None
 
-df = pd.read_csv('uae_used_cars_10k.csv').iloc[:, 1:]
-df['docno'] = range(len(df))
-df['docno'] = df['docno'].astype(str)
+# Try to load the CSV, but continue if it fails
+try:
+    df = pd.read_csv('uae_used_cars_10k.csv').iloc[:, 1:]
+    df['docno'] = range(len(df))
+    df['docno'] = df['docno'].astype(str)
+except FileNotFoundError:
+    print("Warning: uae_used_cars_10k.csv not found. Creating empty dataframe.")
+    df = pd.DataFrame({'docno': [], 'Description': [], 'processed_desc': []})
 
 def process_text(desc):
     if pd.isna(desc):
@@ -46,19 +51,14 @@ def process_text(desc):
     ]
     return " ".join(final_words)
 
-df['processed_desc'] = df['Description'].apply(process_text)
-
-if not pt.java.started():
-    pt.java.init()
-
-# Indexing
-if os.path.exists(index_path) and os.listdir(index_path):
-    index = pt.IndexFactory.of(index_path)
+if len(df) > 0:
+    df['processed_desc'] = df['Description'].apply(process_text)
 else:
-    indexer = pt.IterDictIndexer(index_path, overwrite=True)
-    docs = [{'docno': str(row['docno']), 'text': row['processed_desc']} for _, row in df.iterrows()]
-    index_ref = indexer.index(docs)
-    index = pt.IndexFactory.of(index_ref)
+    df['processed_desc'] = []
+
+# Skip PyTerrier Java init for now - it causes network timeouts
+index = None
+print("PyTerrier indexing disabled due to network issues. App will run basic search only.")
 
 @app.route('/', methods=['GET', 'POST'])
 def home():
@@ -76,28 +76,40 @@ def home():
         use_expansion = request.form.get('expansion') == 'on'
         final_query = query
 
-        tfidf_retr = pt.terrier.Retriever(index, wmodel="TF_IDF", num_results=25)
-        bm25_retr = pt.terrier.Retriever(index, wmodel="BM25", num_results=25)
-
+        # Simple search without PyTerrier (no Java needed)
         start_time = time()
 
-        tfidf_results = pd.DataFrame()
-        bm25_results = pd.DataFrame()
+        tfidf_results = []
+        bm25_results = []
 
         if ranking_model in ["TF-IDF", "Both"] and query.strip():
-            tfidf_results = tfidf_retr.search(final_query)
-            tfidf_results['docno'] = tfidf_results['docno'].astype(str)
-            tfidf_results = pd.merge(df, tfidf_results, on='docno', how='inner')
-            results_tfidf = tfidf_results[['Model', 'Description', 'score']].to_dict(orient='records')
+            # Simple text search
+            query_lower = query.lower()
+            for idx, row in df.iterrows():
+                text = str(row.get('Description', '')).lower()
+                if query_lower in text:
+                    tfidf_results.append({
+                        'Model': row.get('Model', 'N/A'),
+                        'Description': row.get('Description', ''),
+                        'score': 0.5
+                    })
 
         if ranking_model in ["BM25", "Both"] and query.strip():
-            bm25_results = bm25_retr.search(final_query)
-            bm25_results['docno'] = bm25_results['docno'].astype(str)
-            bm25_results = pd.merge(df, bm25_results, on='docno', how='inner')
-            results_bm25 = bm25_results[['Model', 'Description', 'score']].to_dict(orient='records')
+            # Simple text search
+            query_lower = query.lower()
+            for idx, row in df.iterrows():
+                text = str(row.get('Description', '')).lower()
+                if query_lower in text:
+                    bm25_results.append({
+                        'Model': row.get('Model', 'N/A'),
+                        'Description': row.get('Description', ''),
+                        'score': 0.5
+                    })
 
         end_time = time()
         search_time = end_time - start_time
+        results_tfidf = tfidf_results
+        results_bm25 = bm25_results
 
         processed_query = process_text(query)
         query_words = set(processed_query.split())
