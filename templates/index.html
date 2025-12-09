@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SOTA! - Search Engine</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="theme-toggle">
+    <label class="switch">
+      <input type="checkbox" id="theme-toggle">
+      <span class="slider round"></span>
+    </label>
+    <span>Dark Mode</span>
+  </div>
+
+  <div class="container">
+    <h1 class="title">SOTA!</h1>
+    <p class="subtitle">u have the search!...we have the data :)</p>
+
+    <form method="POST" class="search-form">
+      <input type="text" name="query" placeholder="Enter the query..." required>
+      <select name="model">
+        <option value="BM25">BM25</option>
+        <option value="TF-IDF">TF-IDF</option>
+        <option value="Both">Both</option>
+      </select>
+      <label class="expansion-label">
+        <input type="checkbox" name="expansion"> Use BERT Expansion
+      </label>
+      <button type="submit">🔍 Search</button>
+    </form>
+
+    <div id="loader" class="loader" style="display:none;"></div>
+
+    {% if search_time %}
+    <div class="metrics fade-in">
+      <p>⏱ <strong>Search Time:</strong> {{ '%.4f'|format(search_time) }}s</p>
+      <p>✅ <strong>Accuracy:</strong> {{ '%.4f'|format(accuracy) if accuracy is not none else 'N/A' }}</p>
+      <p>🎯 <strong>F1 Score:</strong> {{ '%.4f'|format(f1) if f1 is not none else 'N/A' }}</p>
+      <p>📉 <strong>MSE:</strong> {{ '%.4f'|format(mse) if mse is not none else 'N/A' }}</p>
+    </div>
+    {% endif %}
+
+    {% if results_bm25 %}
+    <h2 class="results-title">Results (BM25)</h2>
+    <ul class="results fade-in">
+      {% for item in results_bm25 %}
+      <li>
+        <div><strong>{{ item['Model'] }}</strong> - {{ item['Description'] | safe }}</div>
+        <span class="score">({{ '%.3f'|format(item['score']) }})</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if results_tfidf %}
+    <h2 class="results-title">Results (TF-IDF)</h2>
+    <ul class="results fade-in">
+      {% for item in results_tfidf %}
+      <li>
+        <div><strong>{{ item['Model'] }}</strong> - {{ item['Description'] | safe }}</div>
+        <span class="score">({{ '%.3f'|format(item['score']) }})</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+
+  <script>
+    // Show loader and auto-scroll
+    document.querySelector('form').addEventListener('submit', () => {
+      document.getElementById('loader').style.display = 'block';
+      setTimeout(() => {
+        document.querySelector('.results')?.scrollIntoView({ behavior: 'smooth' });
+      }, 600);
+    });
+
+    // Theme toggle logic
+    const toggle = document.getElementById('theme-toggle');
+    const body = document.body;
+
+    toggle.addEventListener('change', () => {
+      body.classList.toggle('dark-mode');
+      localStorage.setItem('theme', body.classList.contains('dark-mode') ? 'dark' : 'light');
+    });
+
+    if (localStorage.getItem('theme') === 'dark') {
+      body.classList.add('dark-mode');
+      toggle.checked = true;
+    }
+  </script>
+</body>
+</html>

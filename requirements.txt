@@ -1,0 +1,7 @@
+Flask
+pandas
+nltk
+pyterrier
+torch
+sentence-transformers
+scikit-learn
